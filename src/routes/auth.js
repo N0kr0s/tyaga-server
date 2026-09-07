@@ -12,7 +12,12 @@ const {
     requireAuth
 } = require('../services/auth');
 
-function getPublicAvatarUrl(playerId, avatarUrl) {
+const PUBLIC_AVATAR_BASE_URL = (
+    process.env.PUBLIC_AVATAR_BASE_URL ||
+    'https://auth.tyaga-game.ru/avatar'
+).replace(/\/$/, '');
+
+function getPublicAvatarUrl(avatarUrl) {
     if (
         typeof avatarUrl !== 'string' ||
         avatarUrl.length === 0
@@ -30,10 +35,7 @@ function getPublicAvatarUrl(playerId, avatarUrl) {
             return avatarUrl;
         }
 
-        return (
-            'https://auth.tyaga-game.ru/avatar' +
-            url.pathname
-        );
+        return PUBLIC_AVATAR_BASE_URL + url.pathname + url.search;
     } catch {
         return avatarUrl;
     }
@@ -202,8 +204,8 @@ async function authRoutes(fastify) {
                 // ------------------------------------------------
                 // Telegram profile data
                 //
-                // Telegram can fill only missing fields.
-                // Existing custom values are never overwritten.
+                // Telegram profile data is refreshed on every login.
+                // Missing Telegram fields do not erase existing values.
                 // ------------------------------------------------
 
                 const telegramNickname =
@@ -237,8 +239,8 @@ async function authRoutes(fastify) {
                             EXCLUDED.nickname
                         ),
                         avatar_url = COALESCE(
-                            player_profiles.avatar_url,
-                            EXCLUDED.avatar_url
+                            EXCLUDED.avatar_url,
+                            player_profiles.avatar_url
                         )
                     `,
                     [
@@ -305,11 +307,9 @@ async function authRoutes(fastify) {
                         avatar_url: null
                     };
 
-                profile.avatar_url =
-                    getPublicAvatarUrl(
-                        playerId,
-                        profile.avatar_url
-                    );
+                profile.avatar_url = getPublicAvatarUrl(
+                    profile.avatar_url
+                );
 
                 await client.query('COMMIT');
 
@@ -425,11 +425,9 @@ async function authRoutes(fastify) {
                     avatar_url: null
                 };
 
-            profile.avatar_url =
-                getPublicAvatarUrl(
-                    request.playerId,
-                    profile.avatar_url
-                );
+            profile.avatar_url = getPublicAvatarUrl(
+                profile.avatar_url
+            );
 
             return {
                 player:

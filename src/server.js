@@ -1,5 +1,9 @@
 require('dotenv').config();
 
+const dns = require('dns');
+
+dns.setDefaultResultOrder('ipv4first');
+
 const path = require('path');
 const fastifyCors = require('@fastify/cors');
 const fastifyStatic = require('@fastify/static');
@@ -70,6 +74,58 @@ fastify.register(achievementRoutes);
 fastify.register(sessionRoutes);
 fastify.register(authRoutes);
 fastify.register(deviceAuthRoutes);
+
+// ============================================================
+// AVATAR PROXY
+// ============================================================
+
+// t.me is unreachable from the VPS network; www.t.me serves the same files.
+const AVATAR_UPSTREAM_BASE_URL = 'https://www.t.me';
+
+fastify.get('/avatar/*', async (request, reply) => {
+    const avatarPath = request.url.replace(/^\/avatar/, '');
+
+    if (!avatarPath.startsWith('/i/userpic/')) {
+        return reply.code(400).send({
+            error: 'invalid_avatar_path'
+        });
+    }
+
+    try {
+        const upstreamUrl = new URL(
+            avatarPath,
+            AVATAR_UPSTREAM_BASE_URL
+        );
+        const response = await fetch(upstreamUrl, {
+            headers: {
+                accept: 'image/*'
+            },
+            signal: AbortSignal.timeout(15000)
+        });
+
+        if (!response.ok) {
+            return reply.code(response.status).send({
+                error: 'avatar_not_found'
+            });
+        }
+
+        const buffer = await response.arrayBuffer();
+
+        return reply
+            .code(200)
+            .header(
+                'content-type',
+                response.headers.get('content-type') || 'application/octet-stream'
+            )
+            .header('cache-control', 'public, max-age=86400')
+            .header('access-control-allow-origin', '*')
+            .send(Buffer.from(buffer));
+    } catch (error) {
+        fastify.log.error(error);
+
+        return reply.code(502).send({ error: 'Avatar proxy failed' });
+    }
+});
 
 // ============================================================
 // STATIC FILES
