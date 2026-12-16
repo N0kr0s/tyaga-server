@@ -1,476 +1,52 @@
-* {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
+/* TYAGA landscape login. Authentication handlers live in the unchanged script.js. */
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; }
+body { overflow: hidden; background: #101419; font-family: "Trebuchet MS", "Arial Narrow", Arial, sans-serif; color: #fff8eb; }
+.screen { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; isolation: isolate; }
+.background { position: absolute; inset: 0; z-index: -3; background: #42515c url("auth-landscape-v1.png") center / cover no-repeat; }
+.shade { position: absolute; inset: 0; z-index: -2; pointer-events: none; background: linear-gradient(90deg, transparent 35%, rgba(8,12,17,.22) 53%, rgba(8,12,17,.70) 100%); }
+.brand, .login { position: absolute; right: max(6vw, calc(env(safe-area-inset-right) + 20px)); width: min(40vw, 520px); }
+.brand { top: max(18vh, calc(env(safe-area-inset-top) + 26px)); display: flex; flex-direction: column; align-items: center; text-shadow: 0 3px 0 #111, 0 5px 12px #0008; }
+.logo-wrap { position: relative; }
+.logo { font-family: "Segoe Print", "Comic Sans MS", "Trebuchet MS", sans-serif; font-weight: 900; font-size: clamp(48px, 12vh, 108px); line-height: 1; letter-spacing: -.075em; transform: rotate(-1deg); }
+.crown { position: absolute; right: 3%; top: -30%; width: clamp(24px, 5vh, 42px); height: clamp(18px, 4vh, 32px); transform: rotate(8deg); }
+.logo-line { width: 55%; height: 4px; background: #fff8eb; margin: 12px 0 8px; transform: rotate(-1deg); box-shadow: 0 2px 0 #111; }
+.subtitle { font-family: "Segoe Print", "Comic Sans MS", sans-serif; font-size: clamp(13px, 2.5vh, 20px); font-weight: 900; letter-spacing: .12em; }
+.login { top: 57%; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.auth-button { position: relative; width: 100%; min-height: 64px; padding: 12px 14px 12px 65px; border: 3px solid #171b25; border-radius: 14px; font: 900 clamp(13px, 1.9vw, 20px)/1.15 "Trebuchet MS", Arial, sans-serif; text-transform: uppercase; color: #171b25; cursor: pointer; box-shadow: 0 5px 0 #0009, 0 9px 20px #0005; transform: rotate(.18deg); transition: transform 80ms ease, filter 100ms ease; touch-action: manipulation; }
+.auth-button:hover { filter: brightness(1.07); }
+.auth-button:active { transform: translateY(3px); box-shadow: 0 2px 0 #0009; }
+.auth-button:focus-visible { outline: 3px solid #fff8eb; outline-offset: 5px; }
+.twitch { background: linear-gradient(#c6a9ff, #a986f2); }
+.telegram { background: linear-gradient(#ffd966, #ffc94f); }
+.auth-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 2px solid #0005; }
+.auth-icon svg { width: 24px; height: 24px; fill: white; }
+.twitch-icon { background: #6441a5; }
+.telegram-icon { background: #269ed8; }
+.version { text-align: center; font-size: 10px; font-weight: 900; letter-spacing: .1em; color: #fff8ebbb; text-shadow: 0 2px 3px #000; line-height: 1.5; }
+.version span { display: block; opacity: .65; }
+@media (max-height: 420px) {
+  .brand { top: max(8vh, calc(env(safe-area-inset-top) + 15px)); }
+  .logo { font-size: clamp(38px, 13vh, 54px); }
+  .crown { width: 24px; height: 18px; }
+  .logo-line { height: 3px; margin: 6px 0; }
+  .subtitle { font-size: 12px; }
+  .login { top: 54%; gap: 10px; }
+  .auth-button { min-height: 50px; padding: 9px 10px 9px 51px; border-radius: 10px; font-size: clamp(13px, 1.9vw, 17px); }
+  .auth-icon { width: 32px; height: 32px; left: 9px; }
+  .auth-icon svg { width: 20px; height: 20px; }
+  .version { font-size: 9px; }
 }
-
-html,
-body {
-    width: 100%;
-    height: 100%;
+@media (orientation: portrait) {
+  .background { background-image: url("landscape1.png"); background-position: center; }
+  .shade { background: linear-gradient(180deg, #080c1122 0%, transparent 35%, transparent 55%, #080c11bb 100%); }
+  .brand, .login { left: 50%; right: auto; width: min(88vw, 430px); transform: translateX(-50%); }
+  .brand { top: max(5vh, calc(env(safe-area-inset-top) + 24px)); }
+  .logo { font-size: clamp(48px, 15vw, 82px); }
+  .subtitle { font-size: clamp(13px, 3.8vw, 19px); }
+  .crown { width: 32px; height: 25px; }
+  .login { top: auto; bottom: max(22px, calc(env(safe-area-inset-bottom) + 16px)); }
+  .auth-button { min-height: 60px; font-size: clamp(14px, 4vw, 20px); }
+  .version { font-size: 10px; }
 }
-
-body {
-    overflow: hidden;
-    background: #111;
-
-    font-family:
-        "Trebuchet MS",
-        "Arial Narrow",
-        Arial,
-        sans-serif;
-}
-
-
-/* ================================
-   ЭКРАН
-================================ */
-
-.screen {
-    position: relative;
-
-    width: 100%;
-    height: 100dvh;
-    min-height: 100vh;
-
-    overflow: hidden;
-
-    color: white;
-    isolation: isolate;
-}
-
-
-/* ================================
-   ФОН
-================================ */
-
-.background {
-    position: absolute;
-    inset: 0;
-
-    background-image: url("landscape1.png");
-    background-size: cover;
-
-    /*
-        Картинка немного шире типичного телефона.
-        Это позиционирование сохраняет Яна в кадре.
-    */
-    background-position: center center;
-
-    z-index: -3;
-}
-
-
-/*
-   Затемняем верх и низ, чтобы UI не терялся,
-   но не превращаем картинку в тёмную кашу.
-*/
-
-.shade {
-    position: absolute;
-    inset: 0;
-
-    background:
-        linear-gradient(
-            to bottom,
-            rgba(5, 15, 25, 0.32) 0%,
-            rgba(5, 15, 25, 0.05) 25%,
-            rgba(5, 15, 25, 0.00) 50%,
-            rgba(5, 15, 25, 0.10) 65%,
-            rgba(5, 15, 25, 0.72) 100%
-        );
-
-    z-index: -2;
-
-    pointer-events: none;
-}
-
-
-/* ================================
-   ЛОГОТИП
-================================ */
-
-.brand {
-    position: absolute;
-
-    top: max(4.5vh, env(safe-area-inset-top));
-    left: 50%;
-
-    transform: translateX(-50%);
-
-    width: 82%;
-
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-
-    color: #0a0a0a;
-
-    filter:
-        drop-shadow(0 2px 0 rgba(255, 255, 255, 0.15));
-}
-
-
-.logo-wrap {
-    position: relative;
-}
-
-
-.logo {
-    font-family:
-        "Segoe Print",
-        "Comic Sans MS",
-        "Trebuchet MS",
-        sans-serif;
-
-    font-size: clamp(48px, 15vw, 82px);
-
-    font-weight: 900;
-
-    line-height: 0.95;
-
-    letter-spacing: -0.08em;
-
-    transform: rotate(-1deg);
-
-    text-shadow:
-        1px 1px 0 #000,
-        -1px 0 0 #000;
-}
-
-
-.crown {
-    position: absolute;
-
-    right: 4%;
-    top: -28%;
-
-    font-size: clamp(20px, 7vw, 36px);
-
-    transform: rotate(8deg);
-
-    color: #080808;
-}
-
-
-.logo-line {
-    width: 56%;
-    height: 4px;
-
-    margin-top: 11px;
-    margin-bottom: 5px;
-
-    background: #111;
-
-    border-radius: 50%;
-
-    transform: rotate(-1deg);
-}
-
-
-.subtitle {
-    font-family:
-        "Segoe Print",
-        "Comic Sans MS",
-        sans-serif;
-
-    font-size: clamp(13px, 3.8vw, 19px);
-
-    font-weight: 900;
-
-    letter-spacing: 0.12em;
-
-    transform: rotate(-1deg);
-}
-
-
-/* ================================
-   НИЖНЯЯ ОБЛАСТЬ
-================================ */
-
-.login {
-    position: absolute;
-
-    left: 50%;
-    bottom:
-        calc(
-            3.2vh + env(safe-area-inset-bottom)
-        );
-
-    transform: translateX(-50%);
-
-    width: min(88%, 430px);
-
-    display: flex;
-    flex-direction: column;
-
-    gap: 13px;
-}
-
-
-/* ================================
-   КНОПКИ
-================================ */
-
-.auth-button {
-    position: relative;
-
-    width: 100%;
-    min-height: 68px;
-
-    border: 3px solid #181818;
-
-    border-radius: 17px;
-
-    padding:
-        10px
-        17px
-        10px
-        72px;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    cursor: pointer;
-
-    font-family:
-        "Arial Narrow",
-        "Trebuchet MS",
-        sans-serif;
-
-    font-size: clamp(15px, 4.2vw, 20px);
-
-    font-weight: 900;
-
-    letter-spacing: 0.015em;
-
-    text-transform: uppercase;
-
-    color: #151515;
-
-    box-shadow:
-        0 5px 0 rgba(0, 0, 0, 0.62),
-        0 9px 20px rgba(0, 0, 0, 0.28);
-
-    transition:
-        transform 80ms ease,
-        box-shadow 80ms ease,
-        filter 100ms ease;
-
-    /*
-       Немного "кривизны", чтобы UI
-       не выглядел стерильно-векторным.
-    */
-    transform: rotate(-0.25deg);
-}
-
-
-.auth-button:nth-child(2) {
-    transform: rotate(0.18deg);
-}
-
-
-.auth-button:hover {
-    filter: brightness(1.06);
-}
-
-
-.auth-button:active {
-    transform:
-        translateY(4px)
-        rotate(-0.1deg);
-
-    box-shadow:
-        0 1px 0 rgba(0, 0, 0, 0.7),
-        0 4px 10px rgba(0, 0, 0, 0.3);
-}
-
-
-.button-text {
-    line-height: 1.08;
-}
-
-
-/* Telegram */
-
-.telegram {
-    background:
-        linear-gradient(
-            to bottom,
-            #ffd966 0%,
-            #ffc94f 100%
-        );
-}
-
-
-/* Twitch */
-
-.twitch {
-    background:
-        linear-gradient(
-            to bottom,
-            #c6a9ff 0%,
-            #a986f2 100%
-        );
-}
-
-
-/* ================================
-   ИКОНКИ
-================================ */
-
-.auth-icon {
-    position: absolute;
-
-    left: 12px;
-    top: 50%;
-
-    transform: translateY(-50%);
-
-    width: 47px;
-    height: 47px;
-
-    border-radius: 50%;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    border: 2px solid rgba(0, 0, 0, 0.28);
-
-    box-shadow:
-        inset 0 1px 0 rgba(255,255,255,0.25);
-}
-
-
-.auth-icon svg {
-    width: 26px;
-    height: 26px;
-
-    fill: white;
-}
-
-
-.telegram-icon {
-    background: #269ed8;
-}
-
-
-.twitch-icon {
-    background: #6441a5;
-}
-
-
-/* ================================
-   ALPHA FOREVER
-================================ */
-
-.version {
-    margin-top: 3px;
-
-    text-align: center;
-
-    font-size: 10px;
-
-    font-weight: 900;
-
-    letter-spacing: 0.12em;
-
-    color: rgba(255, 255, 255, 0.72);
-
-    text-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.9);
-}
-
-
-.version span {
-    margin-left: 5px;
-
-    color: rgba(255, 255, 255, 0.42);
-}
-
-
-/* ================================
-   МАЛЕНЬКИЕ ЭКРАНЫ
-================================ */
-
-@media (max-height: 700px) {
-
-    .brand {
-        top: 3vh;
-    }
-
-    .logo {
-        font-size: clamp(38px, 13vw, 60px);
-    }
-
-    .login {
-        bottom:
-            calc(
-                2vh + env(safe-area-inset-bottom)
-            );
-
-        gap: 9px;
-    }
-
-    .auth-button {
-        min-height: 58px;
-
-        border-radius: 14px;
-    }
-
-    .auth-icon {
-        width: 40px;
-        height: 40px;
-    }
-
-}
-
-
-/* ================================
-   ДЕСКТОПНЫЙ ПРОСМОТР
-
-   Если открыть сайт на ПК,
-   он будет выглядеть как экран телефона,
-   а не растянется на весь монитор.
-================================ */
-
-@media (min-width: 700px) {
-
-    body {
-        display: flex;
-        justify-content: center;
-        align-items: center;
-
-        min-height: 100vh;
-
-        background:
-            radial-gradient(
-                circle,
-                #333 0%,
-                #161616 65%
-            );
-    }
-
-    .screen {
-        width: min(
-            430px,
-            calc(100vh * 0.462)
-        );
-
-        height: min(
-            100vh,
-            calc(100vw / 0.462)
-        );
-
-        max-height: 932px;
-
-        border-radius: 26px;
-
-        box-shadow:
-            0 0 0 4px #080808,
-            0 18px 70px rgba(0, 0, 0, 0.7);
-    }
-
-}
+@media (prefers-reduced-motion: reduce) { .auth-button { transition: none; } }

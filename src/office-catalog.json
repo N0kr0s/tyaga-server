@@ -1,0 +1,291 @@
+{
+  "characters": {
+    "archivist": {
+      "name": "Архивариус",
+      "texture": "res://assets/office/assets/characters/Архивариус с папкой «Дело»-5.png",
+      "voice": "",
+      "voice_pitch": 1.0
+    },
+    "boss": {
+      "name": "Кабан Кабаныч",
+      "texture": "res://assets/office/assets/characters/Кабан Кабаныч в кресле босса-2.png",
+      "voice": "",
+      "voice_pitch": 1.0
+    },
+    "coffee_clerk": {
+      "name": "Клерк",
+      "texture": "res://assets/office/assets/characters/Уставший клерк с кружкой кофе-4.png",
+      "voice": "",
+      "voice_pitch": 1.0
+    },
+    "guard": {
+      "name": "Охранник",
+      "texture": "res://assets/office/assets/characters/Охранник с телефоном-3.png",
+      "voice": "",
+      "voice_pitch": 1.0
+    },
+    "hr": {
+      "name": "HR",
+      "texture": "res://assets/office/assets/characters/Самоуверенная HR-босс с сигаретой-1.png",
+      "voice": "",
+      "voice_pitch": 1.0
+    },
+    "manager": {
+      "name": "Менеджер",
+      "texture": "res://assets/office/assets/characters/Успешный менеджер проверяет часы-6.png",
+      "voice": "",
+      "voice_pitch": 1.0
+    },
+    "player": {
+      "name": "yanibox",
+      "texture": "res://assets/shift/characters/players/yanibox.png",
+      "voice": "",
+      "voice_pitch": 1.0
+    }
+  },
+  "events": [
+    {
+      "available_if": {
+        "all": [
+          {
+            "not": {
+              "quest_accepted": "coconut_raf"
+            }
+          },
+          {
+            "not": {
+              "quest_completed": "coconut_raf"
+            }
+          }
+        ]
+      },
+      "dialogue": [
+        {
+          "speaker": "coffee_clerk",
+          "text": "Слушай, угостишь кофейком? Мне бы раф на кокосовом молоке. Он там триста пятьдесят стоит."
+        },
+        {
+          "speaker": "player",
+          "text": "Ничёсе у тебя запросы. Ладно, посмотрим."
+        }
+      ],
+      "effects": [
+        {
+          "id": "coconut_raf",
+          "type": "accept_quest"
+        }
+      ],
+      "failure_replies": {},
+      "id": "coffee_offer",
+      "marker": "!",
+      "npc_id": "coffee_clerk",
+      "priority": 10,
+      "repeatable": false,
+      "requirements": []
+    },
+    {
+      "available_if": {
+        "all": [
+          {
+            "quest_accepted": "coconut_raf"
+          },
+          {
+            "not": {
+              "quest_completed": "coconut_raf"
+            }
+          }
+        ]
+      },
+      "commit_on_start": true,
+      "dialogue": [
+        {
+          "speaker": "coffee_clerk",
+          "text": "О, ты реально принёс? Спасибо, мужик!"
+        },
+        {
+          "speaker": "player",
+          "text": "На здоровье. Мне теперь самому бы на кофе заработать."
+        }
+      ],
+      "effects": [
+        {
+          "amount": -350,
+          "type": "money"
+        },
+        {
+          "id": "coconut_raf",
+          "type": "complete_quest"
+        },
+        {
+          "id": "coffee_for_clerk",
+          "type": "achievement"
+        }
+      ],
+      "failure_replies": {
+        "default": [
+          {
+            "speaker": "coffee_clerk",
+            "text": "Слушай, давай потом, а?"
+          },
+          {
+            "speaker": "player",
+            "text": "Да без проблем."
+          }
+        ],
+        "money": [
+          {
+            "speaker": "coffee_clerk",
+            "text": "Если денег пока нет, можешь потом принести."
+          },
+          {
+            "speaker": "player",
+            "text": "У меня сейчас даже на обычный кофе нет."
+          }
+        ]
+      },
+      "id": "coffee_buy",
+      "marker": "350 ₽",
+      "npc_id": "coffee_clerk",
+      "priority": 20,
+      "repeatable": false,
+      "requirements": [
+        {
+          "condition": {
+            "money_gte": 350
+          },
+          "reason": "money"
+        }
+      ]
+    },
+    {
+      "available_if": {},
+      "dialogue": [
+        {
+          "speaker": "guard",
+          "text": "Пропуск не теряй. Без него обратно не пущу."
+        },
+        {
+          "speaker": "player",
+          "text": "Ну, значит, домой пораньше уйду."
+        }
+      ],
+      "effects": [],
+      "failure_replies": {},
+      "id": "guard_intro",
+      "marker": "!",
+      "npc_id": "guard",
+      "priority": 0,
+      "repeatable": false,
+      "requirements": []
+    },
+    {
+      "available_if": {},
+      "dialogue": [
+        {
+          "speaker": "archivist",
+          "text": "На тебя уже завели личное дело. Сюда будут поступать данные по сменам, выработке и премиям."
+        },
+        {
+          "speaker": "player",
+          "text": "А я уже что-то натворил?"
+        },
+        {
+          "speaker": "archivist",
+          "text": "Нет. У нас на всех сотрудников такие дела. Если захочешь посмотреть свои показатели, награды или незакрытые поручения, обращайся ко мне."
+        },
+        {
+          "speaker": "player",
+          "text": "Ага."
+        }
+      ],
+      "effects": [],
+      "failure_replies": {},
+      "id": "archivist_intro",
+      "marker": "!",
+      "npc_id": "archivist",
+      "priority": 0,
+      "repeatable": false,
+      "requirements": []
+    },
+    {
+      "available_if": {},
+      "dialogue": [
+        {
+          "speaker": "boss",
+          "text": "Ты почему ещё не на смене?"
+        },
+        {
+          "speaker": "player",
+          "text": "Да я только пришёл."
+        },
+        {
+          "speaker": "coffee_clerk",
+          "text": "Слушай, раз уж ты тут, может, за кофе сбегаешь?"
+        },
+        {
+          "speaker": "boss",
+          "text": "Обоим заняться нечем? План не выполнен!"
+        },
+        {
+          "speaker": "boss",
+          "text": "А ты вообще весь апарат с коффием убил"
+        },
+        {
+          "speaker": "player",
+          "text": "Не буду вам мешать."
+        }
+      ],
+      "effects": [],
+      "failure_replies": {},
+      "id": "boss_intro",
+      "marker": "!",
+      "npc_id": "boss",
+      "priority": 0,
+      "repeatable": false,
+      "requirements": []
+    },
+    {
+      "available_if": {},
+      "dialogue": [
+        {
+          "speaker": "hr",
+          "text": "Ой, ты новенький, что ли? По работе к менеджеру. И давай не стой тут, я вообще-то занята."
+        },
+        {
+          "speaker": "player",
+          "text": "Ладно."
+        }
+      ],
+      "effects": [],
+      "failure_replies": {},
+      "id": "hr_intro",
+      "marker": "!",
+      "npc_id": "hr",
+      "priority": 0,
+      "repeatable": false,
+      "requirements": []
+    },
+    {
+      "available_if": {},
+      "dialogue": [
+        {
+          "speaker": "manager",
+          "text": "А, вы уже здесь. Выход на смену справа. Полагаю, с остальным вы справитесь без моего участия."
+        },
+        {
+          "speaker": "player",
+          "text": "Удобно вы устроились."
+        }
+      ],
+      "effects": [],
+      "failure_replies": {},
+      "id": "manager_intro",
+      "marker": "!",
+      "npc_id": "manager",
+      "priority": 0,
+      "repeatable": false,
+      "requirements": []
+    }
+  ],
+  "version": 1
+}

@@ -9,7 +9,20 @@ const fastifyCors = require('@fastify/cors');
 const fastifyStatic = require('@fastify/static');
 
 const fastify = require('fastify')({
-    logger: true
+    ajv: { customOptions: { removeAdditional: false } },
+    logger: {
+        redact: [
+            'req.headers.authorization',
+            'req.query.code',
+            'req.query.state',
+            'req.query.error_description',
+            'req.body.code',
+            'req.body.client_secret',
+            'req.body.access_token',
+            'req.body.refresh_token',
+            'merge_code'
+        ]
+    }
 });
 
 const pool = require('./db');
@@ -20,6 +33,8 @@ const achievementRoutes = require('./routes/achievements');
 const sessionRoutes = require('./routes/sessions');
 const authRoutes = require('./routes/auth');
 const deviceAuthRoutes = require('./routes/device-auth');
+const twitchAuthRoutes = require('./routes/twitch-auth');
+const accountMergeRoutes = require('./routes/account-merge');
 
 const { requireAuth } = require('./services/auth');
 
@@ -68,12 +83,22 @@ fastify.register(fastifyCors, {
     allowedHeaders: ['Content-Type', 'Authorization']
 });
 
+fastify.addHook('onRequest', async (request, reply) => {
+    if(request.method === 'POST' && (/^\/players\/[^/]+\/achievements\//.test(request.url) || /^\/skins\/[^/]+\/requirements\//.test(request.url))) {
+        return reply.code(403).send({error:'manual_grant_disabled'});
+    }
+});
+fastify.register(require('./routes/shop'));
+fastify.register(require('./routes/office'));
+fastify.register(require('./routes/profile'));
 fastify.register(playerRoutes);
 fastify.register(skinsRoutes);
 fastify.register(achievementRoutes);
 fastify.register(sessionRoutes);
 fastify.register(authRoutes);
 fastify.register(deviceAuthRoutes);
+fastify.register(twitchAuthRoutes);
+fastify.register(accountMergeRoutes);
 
 // ============================================================
 // AVATAR PROXY

@@ -121,6 +121,7 @@ async function sessionRoutes(fastify) {
             preHandler: fastify.authenticate,
         },
         async (request, reply) => {
+            return reply.code(410).send({error:'use_verified_shop_shifts'});
             const playerId = request.playerId;
             const sessionId = request.params.sessionId;
 

@@ -1,5 +1,3 @@
-const pool = require('../db');
-
 /**
  * Проверяет и выдаёт все ачивки, условия которых выполнены игроком.
  *
@@ -62,7 +60,7 @@ async function checkAndGrantAchievements(client, playerId) {
         `
         SELECT
             (
-                SELECT COUNT(*)
+                SELECT COUNT(*) + COALESCE((SELECT completed_shifts FROM shop_progress WHERE player_id=$1),0)
                 FROM game_sessions
                 WHERE player_id = $1
                   AND ended_at IS NOT NULL
@@ -95,7 +93,11 @@ async function checkAndGrantAchievements(client, playerId) {
                 SELECT COUNT(*)
                 FROM player_skins
                 WHERE player_id = $1
-            ) AS skins_owned
+            ) AS skins_owned,
+            COALESCE((SELECT points FROM players WHERE id=$1),0) AS points_balance,
+            COALESCE((SELECT money FROM shop_progress WHERE player_id=$1),0) AS money_balance,
+            COALESCE((SELECT money_earned FROM shop_progress WHERE player_id=$1),0) AS money_earned,
+            COALESCE((SELECT shop_rate*5 FROM shop_progress WHERE player_id=$1),0) AS shop_rating
         `,
         [playerId]
     );
@@ -104,7 +106,11 @@ async function checkAndGrantAchievements(client, playerId) {
         session_count: Number(statsResult.rows[0].session_count),
         playtime_seconds: Number(statsResult.rows[0].playtime_seconds),
         points_earned: Number(statsResult.rows[0].points_earned),
-        skins_owned: Number(statsResult.rows[0].skins_owned)
+        skins_owned: Number(statsResult.rows[0].skins_owned),
+        points_balance: Number(statsResult.rows[0].points_balance),
+        money_balance: Number(statsResult.rows[0].money_balance),
+        money_earned: Number(statsResult.rows[0].money_earned),
+        shop_rating: Number(statsResult.rows[0].shop_rating)
     };
 
     const grantedAchievements = [];

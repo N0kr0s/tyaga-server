@@ -12,7 +12,7 @@
 
     <link
         rel="stylesheet"
-        href="https://api.tyaga-game.ru/auth/style.css"
+        href="https://api.tyaga-game.ru/auth/style.css?v=landscape-v1"
     >
 </head>
 
@@ -28,7 +28,7 @@
              Позже сюда просто вставим PNG/SVG логотип. -->
 
         <div class="logo-wrap">
-            <span class="crown">♛</span>
+            <svg class="crown" viewBox="0 0 48 34" aria-hidden="true"><path d="M5 6 17 17 25 3 32 17 44 6 39 30 10 30Z" fill="currentColor" stroke="#111" stroke-width="3" stroke-linejoin="miter"/></svg>
             <div class="logo">TYAGA</div>
         </div>
 
@@ -42,6 +42,7 @@
         <button
             class="auth-button telegram"
             id="telegramButton"
+            style="display: none !important;"
             type="button"
         >
             <span class="auth-icon telegram-icon">
@@ -54,6 +55,24 @@
 
             <span class="button-text">
                 ВОЙТИ ЧЕРЕЗ TELEGRAM
+            </span>
+        </button>
+
+        <button
+            class="auth-button twitch"
+            id="twitchButton"
+            type="button"
+        >
+            <span class="auth-icon twitch-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                        d="M4.286 0 0 4.286v15.428h5.143V24l4.286-4.286h3.428l7.714-7.714V0H4.286Zm15.428 10.286-3.428 3.428h-3.428l-3 3v-3H6.429V2.143h13.285v8.143ZM16.286 4.286h2.143v6.428h-2.143V4.286Zm-5.572 0h2.143v6.428h-2.143V4.286Z"
+                    />
+                </svg>
+            </span>
+
+            <span class="button-text">
+                ВОЙТИ ЧЕРЕЗ TWITCH
             </span>
         </button>
 

@@ -108,6 +108,7 @@ async function achievementRoutes(fastify) {
     fastify.post(
         '/players/:id/achievements/:achievementId',
         async (request, reply) => {
+            return reply.code(403).send({error:'manual_grant_disabled'});
             const playerId = Number(request.params.id);
             const achievementId = Number(request.params.achievementId);
 
@@ -236,6 +237,7 @@ async function achievementRoutes(fastify) {
     fastify.post(
         '/skins/:skinId/requirements/:achievementId',
         async (request, reply) => {
+            return reply.code(403).send({error:'manual_grant_disabled'});
             const skinId = Number(request.params.skinId);
             const achievementId = Number(request.params.achievementId);
 

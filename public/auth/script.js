@@ -1,4 +1,5 @@
 const telegramButton = document.getElementById("telegramButton");
+const twitchButton = document.getElementById("twitchButton");
 const params = new URLSearchParams(window.location.search);
 const hashParams = new URLSearchParams(
     window.location.hash.replace(/^#/, "")
@@ -13,4 +14,15 @@ telegramButton.addEventListener("click", () => {
     }
 
     window.location.href = telegramUrl.toString();
+});
+
+twitchButton.addEventListener("click", () => {
+    if (!/^[0-9a-f]{64}$/i.test(challenge || "")) {
+        window.location.href = "/twitch/start";
+        return;
+    }
+
+    const twitchUrl = new URL("/twitch/start", window.location.origin);
+    twitchUrl.searchParams.set("challenge", challenge);
+    window.location.href = twitchUrl.toString();
 });
