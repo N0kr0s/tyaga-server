@@ -38,4 +38,4 @@ async function applyOperation(c,playerId,type,basis,money=0,points=0,transaction
  }
  return {operation:op,created:true};
 }
-module.exports={applyOperation,fail};
+module.exports={applyOperation,fail,integer};

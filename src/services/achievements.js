@@ -37,7 +37,7 @@ async function checkAndGrantAchievements(client, playerId) {
 
         achievements.get(row.id).conditions.push({
             type: row.type,
-            value: Number(row.value)
+            value: row.value
         });
     }
 
@@ -102,16 +102,7 @@ async function checkAndGrantAchievements(client, playerId) {
         [playerId]
     );
 
-    const stats = {
-        session_count: Number(statsResult.rows[0].session_count),
-        playtime_seconds: Number(statsResult.rows[0].playtime_seconds),
-        points_earned: Number(statsResult.rows[0].points_earned),
-        skins_owned: Number(statsResult.rows[0].skins_owned),
-        points_balance: Number(statsResult.rows[0].points_balance),
-        money_balance: Number(statsResult.rows[0].money_balance),
-        money_earned: Number(statsResult.rows[0].money_earned),
-        shop_rating: Number(statsResult.rows[0].shop_rating)
-    };
+    const stats = statsResult.rows[0];
 
     const grantedAchievements = [];
 
@@ -131,7 +122,9 @@ async function checkAndGrantAchievements(client, playerId) {
                     return false;
                 }
 
-                return currentValue >= condition.value;
+                return ['shop_rating','playtime_seconds'].includes(condition.type)
+                    ? Number(currentValue) >= Number(condition.value)
+                    : BigInt(currentValue) >= BigInt(condition.value);
             }
         );
 

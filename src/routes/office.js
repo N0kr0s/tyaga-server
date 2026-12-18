@@ -44,7 +44,7 @@ module.exports=async function(f) {
   const p=(await c.query('SELECT * FROM shop_progress WHERE player_id=$1',[id])).rows[0];
   const o=(await c.query('SELECT * FROM office_state WHERE player_id=$1',[id])).rows[0];
   const owned=(await c.query('SELECT a.code,a.name FROM achievements a JOIN player_achievements pa ON pa.achievement_id=a.id WHERE pa.player_id=$1',[id])).rows;
-  return {...p,...o,completed:(await c.query('SELECT quest_code FROM player_quests WHERE player_id=$1',[id])).rows.map(r=>r.quest_code),achievements:owned.map(r=>r.code),achievement_names:Object.fromEntries(owned.filter(r=>r.code).map(r=>[r.code,r.name]))};
+  return {...p,...o,points:(await c.query('SELECT points FROM players WHERE id=$1',[id])).rows[0].points,completed:(await c.query('SELECT quest_code FROM player_quests WHERE player_id=$1',[id])).rows.map(r=>r.quest_code),achievements:owned.map(r=>r.code),achievement_names:Object.fromEntries(owned.filter(r=>r.code).map(r=>[r.code,r.name]))};
  }
  async function effects(c,id,event) {
   const money=event.effects.filter(e=>e.type==='money').reduce((n,e)=>n+e.amount,0);

@@ -6,7 +6,10 @@ const {checkAndGrantAchievements}=require('../services/achievements');
 module.exports=async function(f) {
  const auth={preHandler:[f.authenticate,parseContext]};
  async function snapshot(id,c=pool) {
-  const profile=(await c.query('SELECT nickname,selected_skin_id,selection_version FROM player_profiles WHERE player_id=$1',[id])).rows[0]||{selection_version:'0',selected_skin_id:null};
+  const profile=(await c.query('SELECT nickname,avatar_url,selected_skin_id,selection_version FROM player_profiles WHERE player_id=$1',[id])).rows[0]||{selection_version:'0',selected_skin_id:null};
+  if(profile.avatar_url) {
+   try {const url=new URL(profile.avatar_url);if(url.protocol==='https:' && url.hostname==='t.me')profile.avatar_url=(process.env.PUBLIC_AVATAR_BASE_URL||'https://auth.tyaga-game.ru/avatar').replace(/\/$/,'')+url.pathname+url.search;}catch{}
+  }
   const skins=(await c.query(`SELECT s.*,CASE WHEN s.is_free THEN 0 ELSE s.bonus_points END AS purchase_bonus,
    (ps.player_id IS NOT NULL OR (s.is_free AND NOT s.requires_identity AND NOT s.requires_achievement AND NOT s.is_secret)) AS owned
    FROM skins s LEFT JOIN player_skins ps ON ps.skin_id=s.id AND ps.player_id=$1

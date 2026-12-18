@@ -19,7 +19,7 @@ const {spawn}=require('node:child_process');
  try {
   const root=path.join(__dirname,'..');
   const clientRoot=process.env.TYAGA_CLIENT_ROOT||path.resolve(root,'../../tyaga');
-  const sourceFiles=['src/server.js','src/routes/shop.js','src/services/shop-engine.js','src/services/economy.js','migrations/013_economic_operations.sql','migrations/014_launch_owned_shifts.sql','ops/network-recovery-e2e.js'];
+  const sourceFiles=['src/server.js','src/routes/shop.js','src/services/shop-engine.js','src/services/economy.js','migrations/013_economic_operations.sql','migrations/014_launch_owned_shifts.sql','migrations/015_alpha_points.sql','src/services/shift-points.js','ops/network-recovery-e2e.js'];
   fs.writeFileSync(path.join(evidence,'source-sha256.json'),JSON.stringify({...Object.fromEntries(sourceFiles.map(file=>['server/'+file,createHash('sha256').update(fs.readFileSync(path.join(root,file))).digest('hex')])),...Object.fromEntries(['scripts/network/game_api.gd','scripts/network/game_launch.gd','tests/shift/live_network_recovery.gd'].map(file=>['client/'+file,createHash('sha256').update(fs.readFileSync(path.join(clientRoot,file))).digest('hex')]))},null,2));
   await pool.query(fs.readFileSync(path.join(root,'schema.sql'),'utf8'));
   for(const file of fs.readdirSync(path.join(root,'migrations')).sort())await pool.query(fs.readFileSync(path.join(root,'migrations',file),'utf8'));
@@ -67,7 +67,7 @@ const {spawn}=require('node:child_process');
   const completed=final.shop_shifts.filter(s=>s.status==='completed');assert.equal(completed.length,1);
   const receipt=completed[0].result;assert(receipt.net>0 && receipt.points>0);assert.equal(final.shop_progress[0].completed_shifts,'1');
   assert.equal(final.economic_operations.length,3);assert.equal(final.economic_operations.find(o=>o.type==='shift').money_delta,String(receipt.net));
-  assert.equal(final.shop_progress[0].money,String(2000+receipt.net-1850));assert.equal(final.players[0].points,String(receipt.points+600));
+  assert.equal(final.shop_progress[0].money,String(2000n+BigInt(receipt.net)-1850n));assert.equal(final.players[0].points,String(BigInt(receipt.points)+600n));
   assert.equal(final.points_transactions.length,3);assert.equal(final.global_contributions.length,3);
   assert.equal(final.shop_shifts.filter(s=>s.status==='abandoned').length,2);
   const completeTrace=trace.filter(r=>r.url.endsWith('/complete'));assert.equal(completeTrace.length,1);
@@ -79,7 +79,7 @@ const {spawn}=require('node:child_process');
   assert.equal(trace.filter(r=>r.url===sale.url&&r.request?.action==='sell'&&r.status===200).length,2);
   const reject=trace.find(r=>r.response?.error==='shift_paused');assert(reject);
   const next=trace.find(r=>r.order>reject.order&&r.url.endsWith('/actions'));assert.equal(next.request.action,'resume');assert.notEqual(next.request.request_id,reject.request.request_id);
-  const summary={postgres:(await pool.query('SHOW server_version')).rows[0].server_version,migration:'014',completed_shift:completed[0].id,receipt,operations:final.economic_operations.length,points_transactions:final.points_transactions.length,contributions:final.global_contributions.length,http_requests:trace.length,process_restarts:3,ready_state_fixture:false,result:'PASS'};
+  const summary={postgres:(await pool.query('SHOW server_version')).rows[0].server_version,migration:'015',points_rules_version:receipt.points_rules_version,completed_shift:completed[0].id,receipt,operations:final.economic_operations.length,points_transactions:final.points_transactions.length,contributions:final.global_contributions.length,http_requests:trace.length,process_restarts:3,ready_state_fixture:false,result:'PASS'};
   fs.writeFileSync(path.join(evidence,'summary.json'),JSON.stringify(summary,null,2));console.log('LIVE HTTP POSTGRESQL RECOVERY PASS',JSON.stringify(summary));
  }finally{
   fs.writeFileSync(path.join(evidence,'http-trace.json'),JSON.stringify(trace,null,2));

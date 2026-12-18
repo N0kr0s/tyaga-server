@@ -8,6 +8,9 @@ const clamp = (n) => Math.max(0, Math.min(1, Math.round(n * 1e6) / 1e6));
 function start(rate, now, day_offset = 0, catalog_snapshot = null) {
   return {
     version: 1,
+    points_rules_version: require("./shift-points").VERSION,
+    checked_minor_refusals: 0,
+    illegal_sales: 0,
     day_offset,
     catalog: catalog_snapshot,
     rate: Number(rate),
@@ -163,6 +166,7 @@ function act(s, action, catalog, now) {
     s.gross += amount;
     s.sales++;
     if (violation) {
+      s.illegal_sales = (s.illegal_sales || 0) + 1;
       s.rate = clamp(s.rate - 0.08);
       if (randomInt(100) < 45) {
         fine = 3000;
@@ -171,6 +175,8 @@ function act(s, action, catalog, now) {
     } else s.rate = clamp(s.rate + 0.003);
   } else if (!c.inspected || age >= 18)
     s.rate = clamp(s.rate - (c.refusal_shop_rate_cost ?? 0.03));
+  if (action === "refuse" && c.inspected && age < 18)
+    s.checked_minor_refusals = (s.checked_minor_refusals || 0) + 1;
   s.served++;
   s.phase = "reaction";
   s.ready_at = s.elapsed + (fine ? 3.8 : 1.15);

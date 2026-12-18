@@ -1,6 +1,7 @@
 const { randomUUID } = require("node:crypto");
 const pool = require("../db");
 const engine = require("../services/shop-engine");
+const {calculate}=require("../services/shift-points");
 const catalog = require("../shop-customers.json");
 const { applyOperation } = require("../services/economy");
 const { checkAndGrantAchievements } = require("../services/achievements");
@@ -87,7 +88,14 @@ module.exports = async function (f) {
         achievements: a.rows,
         quests: q.rows,
         global_quests: (
-          await c.query("SELECT *, CASE WHEN clock_timestamp()<starts_at THEN 'scheduled' WHEN clock_timestamp()>=ends_at THEN 'ended' ELSE 'active' END AS status FROM global_quests ORDER BY ends_at")
+          await c.query(`SELECT g.*, CASE WHEN clock_timestamp()<starts_at THEN 'scheduled' WHEN clock_timestamp()>=ends_at THEN 'ended' ELSE 'active' END AS status,
+          COALESCE((SELECT sum(c.amount) FROM global_contributions c WHERE c.event_code=g.code AND c.player_id=$1),0)::text AS player_contribution,
+          latest.id AS last_shift_id,
+          COALESCE((SELECT sum(c.amount) FROM global_contributions c LEFT JOIN economic_operations e ON e.operation_id=c.operation_id
+           WHERE c.event_code=g.code AND c.player_id=$1 AND ((e.type='shift' AND e.player_id=$1 AND e.basis=latest.id::text)
+            OR (c.operation_id IS NULL AND c.source='shift:'||latest.id::text))),0)::text AS last_shift_contribution
+          FROM global_quests g LEFT JOIN LATERAL (SELECT id FROM shop_shifts WHERE player_id=$1 AND status='completed' ORDER BY updated_at DESC,id DESC LIMIT 1) latest ON true
+          ORDER BY g.ends_at,g.code`,[r.playerId])
         ).rows,
       };
     }),
@@ -226,13 +234,10 @@ module.exports = async function (f) {
       engine.advance(s, Date.now());
       if (s.elapsed < 180 || s.phase !== "gap")
         engine.fail("shift_not_finished");
-      const net = s.gross - s.fines,
-        points =
-          Math.floor(Math.max(net, 0) / 100) +
-          Math.floor(
-            Math.max(Math.round((s.rate - s.initial_rate) * 1e6), 0) / 1000,
-          );
-      await applyOperation(c,r.playerId,'shift',row.id,net,points,'session_reward');
+      const reward=calculate(s);
+      const {net,points}=reward;
+      const {operation}=await applyOperation(c,r.playerId,'shift',row.id,net,points,'session_reward');
+      const contributions=(await c.query('SELECT event_code,amount FROM global_contributions WHERE operation_id=$1 ORDER BY event_code',[operation.operation_id])).rows;
       await c.query('UPDATE shop_progress SET shop_rate=$2,completed_shifts=completed_shifts+1,revision=revision+1 WHERE player_id=$1',[r.playerId,s.rate]);
       const a = await c.query(
         "INSERT INTO player_achievements(player_id,achievement_id) SELECT $1,id FROM achievements WHERE code='first_shift' ON CONFLICT DO NOTHING RETURNING achievement_id",
@@ -242,8 +247,9 @@ module.exports = async function (f) {
       const result = {
         success: true,
         shift_id: row.id,
-        net,
-        points,
+        ...reward,
+        contributions,
+        gross: String(s.gross), fines: String(s.fines), served:s.served,sales:s.sales,lost:s.lost,
         shop_rate: s.rate,
         first_shift: a.rowCount > 0,
       };

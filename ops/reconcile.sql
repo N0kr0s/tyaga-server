@@ -50,4 +50,6 @@ WHERE btrim(e.basis)='' OR (e.type='shift' AND NOT EXISTS(SELECT 1 FROM shop_shi
  OR (e.type='skin' AND NOT EXISTS(SELECT 1 FROM player_skins s WHERE s.player_id=e.player_id AND s.skin_id::text=e.basis))
  OR (e.type='office' AND NOT EXISTS(SELECT 1 FROM office_state s WHERE s.player_id=e.player_id AND s.events ? e.basis));
 SELECT 'error_history_boundary_missing' AS issue WHERE NOT EXISTS(SELECT 1 FROM economic_history_boundary);
+-- Compensation operations must belong to an immutable approved package member.
+-- This query is installed separately for pre-015 copies; see reconcile-alpha.sql.
 COMMIT;
