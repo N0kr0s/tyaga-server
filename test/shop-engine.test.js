@@ -29,8 +29,9 @@ let elapsed = s.elapsed;
 action("heartbeat", 5);
 assert.equal(s.elapsed, elapsed);
 action("resume");
-action("heartbeat", 2);
-action("heartbeat", 2);
+// A randomly selected minor can produce the longer fine reaction.
+// Keep heartbeats frequent enough to avoid a disconnect pause, and wait for departure.
+for (let tick = 0; tick < 5 && s.phase !== "gap"; tick++) action("heartbeat", 2);
 assert.equal(s.phase, "gap");
 console.log("SHOP ENGINE PASS");
 

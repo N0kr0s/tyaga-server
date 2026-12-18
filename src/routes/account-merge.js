@@ -10,6 +10,7 @@ function generateMergeCode() {
 }
 
 async function accountMergeRoutes(fastify) {
+    fastify.addHook('preHandler',async (request,reply)=>{if(request.url.startsWith('/auth/accounts/merge/'))return reply.code(409).send({error:'merge_disabled_economic_history'});});
     fastify.post(
         '/auth/accounts/merge/start',
         { preHandler: fastify.authenticate },

@@ -2,11 +2,13 @@ const { randomUUID } = require("node:crypto");
 const pool = require("../db");
 const engine = require("../services/shop-engine");
 const catalog = require("../shop-customers.json");
-const { grantPoints } = require("../services/shop-rewards");
+const { applyOperation } = require("../services/economy");
 const { checkAndGrantAchievements } = require("../services/achievements");
+const {parseContext,assertCurrent,assertDevice,assertShiftCurrent}=require("../services/game-launch");
+const {isDeepStrictEqual}=require("node:util");
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 module.exports = async function (f) {
-  const auth = { preHandler: [f.authenticate, limit] };
+  const auth = { preHandler: [f.authenticate, parseContext, limit] };
   const budgets = new Map();
   let cleaned = Date.now();
   async function limit(r, reply) {
@@ -62,6 +64,7 @@ module.exports = async function (f) {
       )
     ).rows[0];
     if (!row) engine.fail("shift_not_found");
+    assertDevice(row,r);
     return { p, row };
   }
   f.get("/me/progression", auth, async (r) =>
@@ -84,51 +87,63 @@ module.exports = async function (f) {
         achievements: a.rows,
         quests: q.rows,
         global_quests: (
-          await c.query("SELECT * FROM global_quests ORDER BY ends_at")
+          await c.query("SELECT *, CASE WHEN clock_timestamp()<starts_at THEN 'scheduled' WHEN clock_timestamp()>=ends_at THEN 'ended' ELSE 'active' END AS status FROM global_quests ORDER BY ends_at")
         ).rows,
       };
     }),
   );
-  f.post("/me/shifts", auth, async (r) =>
-    transaction(async (c) => {
-      const p = await progress(c, r.playerId);
-      await c.query(
-        "UPDATE shop_shifts SET status='abandoned' WHERE player_id=$1 AND status='active' AND updated_at<now()-interval '24 hours'",
-        [r.playerId],
-      );
-      let row = (
-        await c.query(
-          "SELECT * FROM shop_shifts WHERE player_id=$1 AND status='active' FOR UPDATE",
-          [r.playerId],
-        )
-      ).rows[0];
-      if (!row) {
-        const s = engine.start(
-          p.shop_rate,
-          Date.now(),
-          Number(p.completed_shifts),
-          catalog,
-        );
-        row = (
-          await c.query(
-            "INSERT INTO shop_shifts(id,player_id,status,state) VALUES($1,$2,'active',$3) RETURNING *",
-            [randomUUID(), r.playerId, s],
-          )
-        ).rows[0];
-      }
-      return { id: row.id, state: engine.publicState(row.state) };
-    }),
-  );
-  f.get("/me/shifts/active", auth, async (r) => {
-    const row = (
-      await pool.query(
-        "SELECT * FROM shop_shifts WHERE player_id=$1 AND status='active'",
-        [r.playerId],
-      )
-    ).rows[0];
-    return row
-      ? { id: row.id, state: engine.publicState(row.state) }
-      : { id: null };
+  f.post('/me/game-launch',{preHandler:[f.authenticate,parseContext],schema:{body:{type:'object',additionalProperties:false,required:['generation'],properties:{generation:{type:'string',pattern:'^[1-9][0-9]{0,17}$'},recover_shift_id:{type:['string','null'],format:'uuid'}}}}},async r=>transaction(async c=>{
+    await progress(c,r.playerId);
+    const {deviceHash,launchId}=r.gameContext;
+    const prior=(await c.query('SELECT * FROM game_launches WHERE player_id=$1 AND device_hash=$2 AND launch_id=$3',[r.playerId,deviceHash,launchId])).rows[0];
+    const current=(await c.query('SELECT * FROM game_devices WHERE player_id=$1 AND device_hash=$2',[r.playerId,deviceHash])).rows[0];
+    if(prior) {
+      if(!isDeepStrictEqual(prior.payload,r.body))engine.fail('request_conflict');
+      if(current.launch_id!==launchId)engine.fail('game_launch_expired');
+      return prior.response;
+    }
+    if(current && BigInt(r.body.generation)<=BigInt(current.generation))engine.fail('game_launch_expired');
+    await c.query(`INSERT INTO game_devices(player_id,device_hash,generation,launch_id) VALUES($1,$2,$3,$4)
+      ON CONFLICT(player_id,device_hash) DO UPDATE SET generation=excluded.generation,launch_id=excluded.launch_id`,[r.playerId,deviceHash,r.body.generation,launchId]);
+    const cancelled=await c.query("UPDATE shop_shifts SET status='abandoned',updated_at=clock_timestamp() WHERE player_id=$1 AND status='active' AND owner_device_hash=$2 AND owner_launch_id<>$3 RETURNING id",[r.playerId,deviceHash,launchId]);
+    let recovery=null;
+    if(r.body.recover_shift_id) {
+      const old=(await c.query(`SELECT id,status,result FROM shop_shifts WHERE id=$1 AND player_id=$2 AND (owner_device_hash=$3 OR (owner_device_hash IS NULL AND status='completed'))`,[r.body.recover_shift_id,r.playerId,deviceHash])).rows[0];
+      if(old)recovery=old;
+    }
+    const response={launch_id:launchId,cancelled_shift_ids:cancelled.rows.map(r=>r.id),recovery};
+    await c.query('INSERT INTO game_launches VALUES($1,$2,$3,$4,$5,$6)',[r.playerId,deviceHash,launchId,r.body.generation,r.body,response]);
+    return response;
+  }));
+  f.post('/me/shifts',{...auth,schema:{body:{type:'object',additionalProperties:false,required:['request_id'],properties:{request_id:{type:'string',format:'uuid'}}}}},async r=>transaction(async c=>{
+    const p=await progress(c,r.playerId);await assertCurrent(c,r);
+    const {deviceHash,launchId}=r.gameContext;
+    const prior=(await c.query('SELECT shift_id FROM shift_start_requests WHERE player_id=$1 AND device_hash=$2 AND launch_id=$3 AND request_id=$4',[r.playerId,deviceHash,launchId,r.body.request_id])).rows[0];
+    if(prior) {
+      const row=(await c.query('SELECT * FROM shop_shifts WHERE id=$1',[prior.shift_id])).rows[0];
+      if(row.status!=='active')engine.fail('shift_closed');
+      return {id:row.id,state:engine.publicState(row.state)};
+    }
+    const active=(await c.query("SELECT * FROM shop_shifts WHERE player_id=$1 AND status='active' FOR UPDATE",[r.playerId])).rows[0];
+    if(active) {
+      if(active.owner_device_hash!==deviceHash)engine.fail('shift_active_elsewhere');
+      await c.query("UPDATE shop_shifts SET status='abandoned',updated_at=clock_timestamp() WHERE id=$1",[active.id]);
+    }
+    const state=engine.start(p.shop_rate,Date.now(),Number(p.completed_shifts),catalog);
+    const row=(await c.query("INSERT INTO shop_shifts(id,player_id,status,state,owner_device_hash,owner_launch_id) VALUES($1,$2,'active',$3,$4,$5) RETURNING *",[randomUUID(),r.playerId,state,deviceHash,launchId])).rows[0];
+    await c.query('INSERT INTO shift_start_requests VALUES($1,$2,$3,$4,$5)',[r.playerId,deviceHash,launchId,r.body.request_id,row.id]);
+    return {id:row.id,state:engine.publicState(row.state)};
+  }));
+  f.get('/me/shifts/active',auth,async r=>{
+    await assertCurrent(pool,r);
+    const row=(await pool.query("SELECT * FROM shop_shifts WHERE player_id=$1 AND status='active' AND owner_device_hash=$2 AND owner_launch_id=$3",[r.playerId,r.gameContext.deviceHash,r.gameContext.launchId])).rows[0];
+    return row?{id:row.id,state:engine.publicState(row.state)}:{id:null};
+  });
+  f.get('/me/shifts/:id',{...auth,schema:{params:{type:'object',properties:{id:{type:'string',format:'uuid'}},required:['id']}}},async(r,reply)=>{
+    const row=(await pool.query(`SELECT * FROM shop_shifts WHERE id=$1 AND player_id=$2 AND (owner_device_hash=$3 OR (owner_device_hash IS NULL AND status='completed'))`,[r.params.id,r.playerId,r.gameContext.deviceHash])).rows[0];
+    if(!row)return reply.code(404).send({error:'shift_not_found'});
+    if(row.status==='active')await assertShiftCurrent(pool,row,r);
+    return {id:row.id,status:row.status,...(row.status==='active'?{state:engine.publicState(row.state)}:{result:row.result})};
   });
   const body = {
     type: "object",
@@ -169,6 +184,7 @@ module.exports = async function (f) {
         return old.response;
       }
       if (row.status !== "active") engine.fail("shift_closed");
+      await assertShiftCurrent(c,row,r);
       if (b.seq !== row.state.seq + 1) engine.fail("revision_conflict");
       engine.act(row.state, b.action, catalog, Date.now());
       row.state.seq = b.seq;
@@ -191,6 +207,8 @@ module.exports = async function (f) {
     transaction(async (c) => {
       const { row } = await lock(c, r);
       if (row.status === "completed") engine.fail("shift_completed");
+      if (row.status === 'abandoned')return {success:true};
+      await assertShiftCurrent(c,row,r);
       await c.query(
         "UPDATE shop_shifts SET status='abandoned',updated_at=now() WHERE id=$1",
         [row.id],
@@ -203,6 +221,7 @@ module.exports = async function (f) {
       const { p, row } = await lock(c, r);
       if (row.status === "completed") return row.result;
       if (row.status !== "active") engine.fail("shift_abandoned");
+      await assertShiftCurrent(c,row,r);
       const s = row.state;
       engine.advance(s, Date.now());
       if (s.elapsed < 180 || s.phase !== "gap")
@@ -213,17 +232,8 @@ module.exports = async function (f) {
           Math.floor(
             Math.max(Math.round((s.rate - s.initial_rate) * 1e6), 0) / 1000,
           );
-      await c.query(
-        "UPDATE shop_progress SET money=money+$2,money_earned=money_earned+GREATEST($2,0),shop_rate=$3,completed_shifts=completed_shifts+1,revision=revision+1 WHERE player_id=$1",
-        [r.playerId, net, s.rate],
-      );
-      await grantPoints(
-        c,
-        r.playerId,
-        "shift:" + row.id,
-        points,
-        "session_reward",
-      );
+      await applyOperation(c,r.playerId,'shift',row.id,net,points,'session_reward');
+      await c.query('UPDATE shop_progress SET shop_rate=$2,completed_shifts=completed_shifts+1,revision=revision+1 WHERE player_id=$1',[r.playerId,s.rate]);
       const a = await c.query(
         "INSERT INTO player_achievements(player_id,achievement_id) SELECT $1,id FROM achievements WHERE code='first_shift' ON CONFLICT DO NOTHING RETURNING achievement_id",
         [r.playerId],

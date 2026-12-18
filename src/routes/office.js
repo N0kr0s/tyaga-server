@@ -1,3 +1,4 @@
+const {parseContext,assertCurrent,ownActive}=require('../services/game-launch');
 const pool=require('../db');
 const catalog=require('../office-catalog.json');
 const engine=require('../services/office-engine');
@@ -5,10 +6,11 @@ require('../services/office-validation')(catalog);
 const {createHash,randomUUID}=require('node:crypto');
 const {grantPoints,completeQuest}=require('../services/shop-rewards');
 const {checkAndGrantAchievements}=require('../services/achievements');
+const {applyOperation,fail}=require('../services/economy');
 const {isDeepStrictEqual}=require('node:util');
 const version=createHash('sha256').update(JSON.stringify(catalog)).digest('hex');
 module.exports=async function(f) {
- const auth={preHandler:f.authenticate};
+ const auth={preHandler:[f.authenticate,parseContext]};
  const quests=new Set((await pool.query('SELECT code FROM quests')).rows.map(r=>r.code));
  const achievements=new Set((await pool.query('SELECT code FROM achievements')).rows.map(r=>r.code));
  function checkReferences(condition) {
@@ -45,34 +47,40 @@ module.exports=async function(f) {
   return {...p,...o,completed:(await c.query('SELECT quest_code FROM player_quests WHERE player_id=$1',[id])).rows.map(r=>r.quest_code),achievements:owned.map(r=>r.code),achievement_names:Object.fromEntries(owned.filter(r=>r.code).map(r=>[r.code,r.name]))};
  }
  async function effects(c,id,event) {
+  const money=event.effects.filter(e=>e.type==='money').reduce((n,e)=>n+e.amount,0);
+  const quest=event.effects.find(e=>e.type==='complete_quest');
+  if(quest)await completeQuest(c,id,quest.id,money);
+  else if(money)await applyOperation(c,id,'office',event.id,money,0,'other',money<0);
   for(const effect of event.effects) {
    if(effect.type==='accept_quest') await c.query("UPDATE office_state SET accepted=CASE WHEN accepted ? $2 THEN accepted ELSE accepted || jsonb_build_array($2::text) END WHERE player_id=$1",[id,effect.id]);
-   else if(effect.type==='complete_quest') await completeQuest(c,id,effect.id);
-   else if(effect.type==='money') await c.query('UPDATE shop_progress SET money=money+$2,money_earned=money_earned+GREATEST($2,0),revision=revision+1 WHERE player_id=$1',[id,effect.amount]);
+   else if(effect.type==='complete_quest') continue;
+   else if(effect.type==='money') continue;
    else if(effect.type==='reputation') await c.query('UPDATE shop_progress SET shop_rate=GREATEST(0,LEAST(1,shop_rate+$2)),revision=revision+1 WHERE player_id=$1',[id,effect.amount]);
    else if(effect.type==='points') await grantPoints(c,id,'office:'+event.id+':'+id,effect.amount);
-   else if(effect.type==='achievement') await c.query('INSERT INTO player_achievements(player_id,achievement_id) SELECT $1,id FROM achievements WHERE code=$2 ON CONFLICT DO NOTHING',[id,effect.id]);
+   else if(effect.type==='achievement') {
+    await c.query('INSERT INTO player_achievements(player_id,achievement_id) SELECT $1,id FROM achievements WHERE code=$2 ON CONFLICT DO NOTHING',[id,effect.id]);
+    const present=await c.query('SELECT 1 FROM player_achievements pa JOIN achievements a ON a.id=pa.achievement_id WHERE pa.player_id=$1 AND a.code=$2',[id,effect.id]);
+    if(present.rowCount!==1)fail('achievement_unavailable');
+   }
    else throw new Error('unknown_office_effect');
   }
   if(!event.repeatable) await c.query("UPDATE office_state SET events=CASE WHEN events ? $2 THEN events ELSE events || jsonb_build_array($2::text) END WHERE player_id=$1",[id,event.id]);
   await checkAndGrantAchievements(c,id);
  }
  function snapshot(s) {return {version,state:s,interactions:Object.keys(catalog.characters).filter(id=>id!=='player').map(npc=>{const e=engine.choose(catalog,npc,s);return {npc_id:npc,event_id:e?.id||'',marker:e?.marker||''};})};}
- f.get('/me/office',auth,r=>tx(r.playerId,async c=>{await checkAndGrantAchievements(c,r.playerId);const result=snapshot(await state(c,r.playerId));result.active_shift=(await c.query("SELECT id FROM shop_shifts WHERE player_id=$1 AND status='active'",[r.playerId])).rowCount>0;return result;},false));
+ f.get('/me/office',auth,r=>tx(r.playerId,async c=>{await checkAndGrantAchievements(c,r.playerId);const result=snapshot(await state(c,r.playerId));await assertCurrent(c,r);result.active_shift=await ownActive(c,r);return result;},false));
  const schema={body:{type:'object',additionalProperties:false,required:['request_id'],properties:{request_id:{type:'string',format:'uuid'},npc_id:{type:'string',maxLength:64},dialogue_id:{type:'string',format:'uuid'}}}};
- for(const operation of ['interact','finish','reset-achievements']) f.post('/me/office/'+operation,{...auth,schema},r=>tx(r.playerId,async c=>{
+ for(const operation of ['interact','finish']) f.post('/me/office/'+operation,{...auth,schema},r=>tx(r.playerId,async c=>{
   const payload={operation,...r.body};
   const prior=(await c.query('SELECT payload,response FROM office_requests WHERE player_id=$1 AND request_id=$2',[r.playerId,r.body.request_id])).rows[0];
   if(prior) {
    if(!isDeepStrictEqual(prior.payload,payload)) {const e=new Error('request_id_conflict');e.statusCode=409;throw e;}
    return prior.response;
   }
+  await assertCurrent(c,r);
+  if(await ownActive(c,r))fail('shift_active');
   let s=await state(c,r.playerId), response;
-  if(operation==='reset-achievements') {
-   await c.query('DELETE FROM player_achievements WHERE player_id=$1',[r.playerId]);
-   await c.query('DELETE FROM office_dialogues WHERE player_id=$1',[r.playerId]);
-   response=snapshot(await state(c,r.playerId));
-  } else if(operation==='interact') {
+  if(operation==='interact') {
    const event=engine.choose(catalog,r.body.npc_id,s);
    if(!event) response={...snapshot(s),dialogue:[],dialogue_id:''};
    else {
@@ -103,5 +111,5 @@ module.exports=async function(f) {
   }
   await c.query('INSERT INTO office_requests VALUES($1,$2,$3,$4)',[r.playerId,r.body.request_id,payload,response]);
   return response;
- }));
+ },false));
 };

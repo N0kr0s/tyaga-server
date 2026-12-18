@@ -8,11 +8,13 @@ const path = require('path');
 const fastifyCors = require('@fastify/cors');
 const fastifyStatic = require('@fastify/static');
 
+function buildApp(options={}) {
 const fastify = require('fastify')({
     ajv: { customOptions: { removeAdditional: false } },
-    logger: {
+    logger: options.logger === false ? false : {
         redact: [
             'req.headers.authorization',
+            'req.headers.x-tyaga-device',
             'req.query.code',
             'req.query.state',
             'req.query.error_description',
@@ -25,6 +27,11 @@ const fastify = require('fastify')({
     }
 });
 
+fastify.setErrorHandler((error,request,reply)=>{
+ const status=error.statusCode||500;
+ if(status>=500){request.log.error(error);return reply.code(500).send({error:'internal_error'});}
+ return reply.code(status).send({error:status===409?error.message:'invalid_request'});
+});
 const pool = require('./db');
 
 const playerRoutes = require('./routes/players');
@@ -80,7 +87,7 @@ fastify.register(fastifyCors, {
         );
     },
     methods: ['GET', 'HEAD', 'POST', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization']
+    allowedHeaders: ['Content-Type', 'Authorization','X-TYAGA-Device','X-TYAGA-Launch']
 });
 
 fastify.addHook('onRequest', async (request, reply) => {
@@ -184,31 +191,12 @@ fastify.get('/telegram', async (request, reply) => {
     return reply.sendFile('telegram/index.html');
 });
 
-// ============================================================
-// START SERVER
-// ============================================================
-
-const start = async () => {
-    const host = process.env.HOST || '127.0.0.1';
-    const port = Number(process.env.PORT || 3000);
-
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        throw new Error(`Invalid PORT: ${process.env.PORT}`);
-    }
-
-    try {
-        await fastify.listen({
-            host,
-            port
-        });
-
-        fastify.log.info(
-            `TYAGA server listening on ${host}:${port}`
-        );
-    } catch (error) {
-        fastify.log.error(error);
-        process.exit(1);
-    }
-};
-
-start();
+return fastify;
+}
+module.exports={buildApp};
+if(require.main===module) {
+ const fastify=buildApp();
+ const port=Number(process.env.PORT||3000);
+ if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid PORT');
+ fastify.listen({host:process.env.HOST||'127.0.0.1',port}).catch(e=>{fastify.log.error(e);process.exitCode=1;});
+}
